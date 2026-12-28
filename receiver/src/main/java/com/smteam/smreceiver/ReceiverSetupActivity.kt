@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.text.TextUtils
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -67,6 +66,6 @@ class ReceiverSetupActivity : ComponentActivity() {
     private fun isAccessibilityEnabled(): Boolean {
         val expected = packageName + "/" + RemoteAccessibilityService::class.java.name
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
-        return TextUtils.SimpleStringSplitter(':').run { setString(enabled); any { it.equals(expected, ignoreCase = true) } }
+        return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
     }
 }
