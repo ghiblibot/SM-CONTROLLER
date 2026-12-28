@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><string name="accessibility_service_description">Allows owner-approved remote support actions, including typing into eligible fields. Secure and password fields are not supported. The service is visible and can be disabled in Android Settings.</string></resources>
