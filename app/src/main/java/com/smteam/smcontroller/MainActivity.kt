@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -107,7 +108,7 @@ private fun ModuleTile(title: String, description: String, icon: ImageVector, on
 }
 
 @Composable
-private fun ModuleScreen(title: String, subtitle: String, onBack: () -> Unit, content: @Composable Column.() -> Unit) {
+private fun ModuleScreen(title: String, subtitle: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = { SimpleTopBar(title, onBack) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { Text(subtitle, color = Color.LightGray) }
