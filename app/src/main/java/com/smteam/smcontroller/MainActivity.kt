@@ -1,12 +1,25 @@
 package com.smteam.smcontroller
 
+import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -20,8 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
 
 private enum class Screen { HOME, MAKE_APP, MAKE_BLUETOOTH, DEVICE_LIST, APK_BUILDER, REMOTE_SUPPORT }
 
@@ -36,46 +52,170 @@ class MainActivity : ComponentActivity() {
 private fun SMControllerApp() {
     var screen by remember { mutableStateOf(Screen.HOME) }
     MaterialTheme(colorScheme = darkColorScheme(
-        primary = Color(0xFF8B7CFF),
-        secondary = Color(0xFF54D6C8),
-        background = Color(0xFF0B1020),
-        surface = Color(0xFF151D32)
+        primary = Color(0xFF8B7CFF), secondary = Color(0xFF54D6C8),
+        background = Color(0xFF0B1020), surface = Color(0xFF151D32)
     )) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (screen) {
                 Screen.HOME -> HomeScreen({ screen = Screen.MAKE_APP }, { screen = Screen.MAKE_BLUETOOTH })
-                Screen.MAKE_APP -> ModuleScreen("MAKE APP", "Create app projects and manage owner-approved support sessions.", { screen = Screen.HOME }) {
-                    ActionCard("APK PROJECT BUILDER", "Set app name, icon, category, version and planned pages.", Icons.Default.Build) { screen = Screen.APK_BUILDER }
-                    ActionCard("REGISTERED DEVICES", "View devices whose owners completed registration and consent.", Icons.Default.Devices) { screen = Screen.DEVICE_LIST }
-                    ActionCard("REMOTE SUPPORT", "Start a visible, owner-approved support session.", Icons.Default.PhoneAndroid) { screen = Screen.REMOTE_SUPPORT }
+                Screen.MAKE_APP -> ModuleScreen("MAKE APP", "Create disclosed app project specifications and manage owner-approved support.", { screen = Screen.HOME }) {
+                    ActionCard("APK PROJECT BUILDER", "Prepare and export a complete project specification.", Icons.Default.Build) { screen = Screen.APK_BUILDER }
+                    ActionCard("REGISTERED DEVICES", "Receiver registration will be connected to the secure backend in the next stage.", Icons.Default.Devices) { screen = Screen.DEVICE_LIST }
+                    ActionCard("REMOTE SUPPORT", "Visible, owner-approved support sessions only.", Icons.Default.PhoneAndroid) { screen = Screen.REMOTE_SUPPORT }
                 }
-                Screen.MAKE_BLUETOOTH -> ModuleScreen("MAKE BLUETOOTH", "Independent Bluetooth discovery and device management.", { screen = Screen.HOME }) {
-                    InfoCard("Bluetooth manager", "Scan for nearby devices, pair through Android's system prompt, and manage connections. Bluetooth pairing does not enable remote screen control.")
-                    ActionCard("DEVICE DISCOVERY", "Bluetooth scanning and pairing flow will be added here.", Icons.Default.Bluetooth) {}
-                    ActionCard("FILE TRANSFER", "Transfer files only with supported, paired devices and user approval.", Icons.Default.Devices) {}
-                }
-                Screen.APK_BUILDER -> DetailScreen("APK PROJECT BUILDER", { screen = Screen.MAKE_APP }) {
-                    var name by remember { mutableStateOf("") }
-                    var category by remember { mutableStateOf("") }
-                    var version by remember { mutableStateOf("1.0.0") }
-                    var description by remember { mutableStateOf("") }
-                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("App name") }, singleLine = true)
-                    OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category / project type") }, singleLine = true)
-                    OutlinedTextField(version, { version = it }, Modifier.fillMaxWidth(), label = { Text("Version") }, singleLine = true)
-                    OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description and planned pages/features") }, minLines = 3)
-                    InfoCard("Project draft", if (name.isBlank()) "Enter project details to prepare an app specification." else name + " • " + category.ifBlank { "No category" } + " • v" + version)
-                    Text("This screen currently collects a project specification; APK compilation and download are not wired up yet.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
-                }
+                Screen.MAKE_BLUETOOTH -> BluetoothScreen { screen = Screen.HOME }
+                Screen.APK_BUILDER -> ApkBuilderScreen { screen = Screen.MAKE_APP }
                 Screen.DEVICE_LIST -> DetailScreen("REGISTERED DEVICES", { screen = Screen.MAKE_APP }) {
-                    InfoCard("No devices registered", "A receiver device appears here only after its owner installs the receiver app, completes registration, and grants requested permissions.")
+                    InfoCard("Backend registration not connected", "This list will populate after the receiver app and authenticated registration service are implemented. No device is registered by this prototype.")
                 }
                 Screen.REMOTE_SUPPORT -> DetailScreen("REMOTE SUPPORT", { screen = Screen.MAKE_APP }) {
-                    InfoCard("Owner consent required", "The receiver must show a clear session request and approve screen sharing. The owner must be able to stop the session immediately.")
-                    InfoCard("Android limitations", "Secure screens, password fields, protected apps, and content that blocks screen capture cannot be viewed. Some actions require explicit Android permission or may not be supported.")
-                    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("CONNECT — NOT AVAILABLE YET") }
+                    InfoCard("Owner consent required", "The receiver must show a clear session request, obtain Android screen-capture permission, and provide an immediate Stop button.")
+                    InfoCard("Android limitations", "Secure screens, password fields, protected apps, and content that blocks screen capture cannot be viewed. Touch control requires additional receiver-side accessibility/managed-device implementation and explicit user consent.")
+                    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("REMOTE SESSION — NOT IMPLEMENTED") }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ApkBuilderScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var name by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
+    var version by remember { mutableStateOf("1.0.0") }
+    var description by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Enter project details, then export the specification.") }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val json = JSONObject().put("appName", name.trim()).put("category", category.trim())
+                    .put("version", version.trim()).put("description", description.trim())
+                    .put("packagePurpose", "User-disclosed app project; no hidden remote access")
+                    .put("createdBy", "SM CONTROLLER").toString(2)
+                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                status = "Project specification exported successfully. This is not an APK file."
+            } catch (e: Exception) { status = "Export failed: ${e.message ?: "unknown error"}" }
+        }
+    }
+    DetailScreen("APK PROJECT BUILDER", onBack) {
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("App name") }, singleLine = true)
+        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category / project type") }, singleLine = true)
+        OutlinedTextField(version, { version = it }, Modifier.fillMaxWidth(), label = { Text("Version") }, singleLine = true)
+        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description and planned pages/features") }, minLines = 4)
+        Button(onClick = { exportLauncher.launch((name.ifBlank { "SM-App" }).replace(Regex("[^A-Za-z0-9_-]"), "_") + "-project.json") },
+            enabled = name.isNotBlank() && version.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("EXPORT PROJECT SPECIFICATION") }
+        InfoCard("Status", status)
+        Text("Important: this exports your project brief as JSON. Generating a working APK from arbitrary project details needs a separate build service and validated templates; this screen does not claim to compile APKs yet.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private data class BtItem(val address: String, val name: String, val bonded: Boolean)
+
+@Suppress("MissingPermission")
+@Composable
+private fun BluetoothScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val adapter = remember { (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter }
+    val devices = remember { mutableStateListOf<BtItem>() }
+    var status by remember { mutableStateOf("Ready. Turn on Bluetooth to begin.") }
+    var scanning by remember { mutableStateOf(false) }
+    fun addDevice(device: BluetoothDevice, bonded: Boolean = false) {
+        val item = BtItem(device.address ?: "unknown", device.name ?: "Unknown device", bonded)
+        val index = devices.indexOfFirst { it.address == item.address }
+        if (index >= 0) devices[index] = item else devices.add(item)
+    }
+    fun hasBtPermissions(): Boolean {
+        return if (Build.VERSION.SDK_INT >= 31) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        } else ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.all { it }) status = "Permission granted. Tap SCAN DEVICES again."
+        else status = "Bluetooth permission denied. Allow it in Android Settings to scan."
+    }
+    val receiver = remember {
+        object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    BluetoothDevice.ACTION_FOUND -> {
+                        val d = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                            else @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                        if (d != null) addDevice(d)
+                    }
+                    BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> { scanning = false; status = "Scan finished. Nearby results are listed below." }
+                    BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                        val d = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                            else @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                        if (d != null) addDevice(d, d.bondState == BluetoothDevice.BOND_BONDED)
+                    }
+                }
+            }
+        }
+    }
+    DisposableEffect(adapter) {
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        onDispose {
+            try { if (adapter?.isDiscovering == true && hasBtPermissions()) adapter.cancelDiscovery() } catch (_: Exception) {}
+            try { context.unregisterReceiver(receiver) } catch (_: Exception) {}
+        }
+    }
+    LaunchedEffect(adapter) {
+        if (adapter != null && hasBtPermissions()) {
+            try { adapter.bondedDevices?.forEach { addDevice(it, true) } } catch (_: SecurityException) {}
+        }
+    }
+    DetailScreen("MAKE BLUETOOTH", onBack) {
+        InfoCard("Bluetooth device manager", "Scan nearby Bluetooth devices and pair using Android's system pairing flow. Pairing does not enable remote screen control.")
+        Text(status, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(modifier = Modifier.weight(1f), onClick = {
+                if (adapter == null) status = "This phone does not support Bluetooth."
+                else if (!hasBtPermissions()) {
+                    val permissions = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+                        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+                    permissionLauncher.launch(permissions)
+                } else try {
+                    if (!adapter.isEnabled) status = "Turn on Bluetooth from Android Quick Settings, then scan."
+                    else {
+                        devices.clear()
+                        adapter.bondedDevices?.forEach { addDevice(it, true) }
+                        scanning = adapter.startDiscovery()
+                        status = if (scanning) "Scanning nearby devices…" else "Could not start scan. Try again."
+                    }
+                } catch (e: SecurityException) { status = "Bluetooth permission is required." }
+            }) { Text(if (scanning) "SCANNING…" else "SCAN DEVICES") }
+            OutlinedButton(onClick = {
+                if (adapter != null && hasBtPermissions()) try { adapter.bondedDevices?.forEach { addDevice(it, true) }; status = "Paired device list refreshed." }
+                catch (_: SecurityException) { status = "Bluetooth permission is required." }
+                else status = "Grant Bluetooth permission first."
+            }) { Text("REFRESH") }
+        }
+        if (devices.isEmpty()) InfoCard("No devices listed", "Tap SCAN DEVICES and allow Android's permission prompt.")
+        devices.forEach { item ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(item.name, fontWeight = FontWeight.Bold)
+                    Text(item.address, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    Text(if (item.bonded) "PAIRED" else "NOT PAIRED", color = if (item.bonded) Color(0xFF54D6C8) else Color(0xFFFFD18A))
+                    if (!item.bonded) OutlinedButton(onClick = {
+                        if (!hasBtPermissions()) status = "Grant Bluetooth permission first."
+                        else try {
+                            val d = adapter?.getRemoteDevice(item.address)
+                            if (d?.createBond() == true) status = "Pairing request sent. Confirm on the other device."
+                            else status = "Could not start pairing."
+                        } catch (_: Exception) { status = "Pairing failed. Keep both devices nearby and try again." }
+                    }) { Text("PAIR DEVICE") }
+                }
+            }
+        }
+        Text("File transfer uses Android's standard share sheet in a later step; this build does not yet send files directly.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -86,27 +226,21 @@ private fun HomeScreen(onMakeApp: () -> Unit, onBluetooth: () -> Unit) {
         Text("SM CONTROLLER", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
         Text("One app. Two independent toolsets.", color = Color.LightGray)
         Spacer(Modifier.height(12.dp))
-        ModuleTile("MAKE APP", "APK project builder • registered devices • consent-based remote support", Icons.Default.PhoneAndroid, onMakeApp)
-        ModuleTile("MAKE BLUETOOTH", "Bluetooth discovery • pairing • device management • file transfer", Icons.Default.Bluetooth, onBluetooth)
+        ModuleTile("MAKE APP", "Project builder • device registration • consent-based remote support", Icons.Default.PhoneAndroid, onMakeApp)
+        ModuleTile("MAKE BLUETOOTH", "Nearby scan • pairing • paired-device list", Icons.Default.Bluetooth, onBluetooth)
         Spacer(Modifier.weight(1f))
-        Text("Version 1.0.0 • Initial development build", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        Text("Version 1.0.0 • Development build", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
     }
 }
-
 @Composable
 private fun ModuleTile(title: String, description: String, icon: ImageVector, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(6.dp))
-                Text(description, color = Color.LightGray, style = MaterialTheme.typography.bodyMedium)
-            }
+            Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge); Spacer(Modifier.height(6.dp)); Text(description, color = Color.LightGray, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
-
 @Composable
 private fun ModuleScreen(title: String, subtitle: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = { SimpleTopBar(title, onBack) }) { padding ->
@@ -116,43 +250,29 @@ private fun ModuleScreen(title: String, subtitle: String, onBack: () -> Unit, co
         }
     }
 }
-
 @Composable
-private fun DetailScreen(title: String, onBack: () -> Unit, content: @Composable Column.() -> Unit) {
+private fun DetailScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = { SimpleTopBar(title, onBack) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SimpleTopBar(title: String, onBack: () -> Unit) {
-    TopAppBar(title = { Text(title, fontWeight = FontWeight.Bold) }, navigationIcon = {
-        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-    })
+    TopAppBar(title = { Text(title, fontWeight = FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") } })
 }
-
 @Composable
 private fun ActionCard(title: String, description: String, icon: ImageVector, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-            Column {
-                Text(title, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text(description, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-            }
+            Column { Text(title, fontWeight = FontWeight.Bold); Spacer(Modifier.height(4.dp)); Text(description, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
-
 @Composable
 private fun InfoCard(title: String, description: String) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(description, color = Color.LightGray, style = MaterialTheme.typography.bodyMedium)
-        }
+        Column(Modifier.padding(16.dp)) { Text(title, fontWeight = FontWeight.Bold); Spacer(Modifier.height(6.dp)); Text(description, color = Color.LightGray, style = MaterialTheme.typography.bodyMedium) }
     }
 }
