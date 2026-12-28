@@ -131,6 +131,19 @@ private fun BluetoothScreen(onBack: () -> Unit) {
                 ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
         } else ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = context.contentResolver.getType(uri) ?: "*/*"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(share, "Send file using Bluetooth or another app"))
+                status = "Choose Bluetooth in the Android share sheet, then select the paired device."
+            } catch (e: Exception) { status = "Could not open file sharing: \${e.message ?: "unknown error"}" }
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.all { it }) status = "Permission granted. Tap SCAN DEVICES again."
         else status = "Bluetooth permission denied. Allow it in Android Settings to scan."
@@ -197,6 +210,10 @@ private fun BluetoothScreen(onBack: () -> Unit) {
                 else status = "Grant Bluetooth permission first."
             }) { Text("REFRESH") }
         }
+        OutlinedButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Text("SELECT FILE TO SHARE")
+        }
+        Text("After selecting a file, choose Bluetooth from Android's share sheet and pick a paired device. Transfer progress and in-app receive support are not included yet.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
         if (devices.isEmpty()) InfoCard("No devices listed", "Tap SCAN DEVICES and allow Android's permission prompt.")
         devices.forEach { item ->
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
@@ -215,7 +232,6 @@ private fun BluetoothScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Text("File transfer uses Android's standard share sheet in a later step; this build does not yet send files directly.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
     }
 }
 
