@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "SM-CONTROLLER"
-include(":app")
+include(":app", ":receiver")
