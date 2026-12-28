@@ -82,31 +82,77 @@ private fun SMControllerApp() {
 private fun ApkBuilderScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var name by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Business") }
     var version by remember { mutableStateOf("1.0.0") }
     var description by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Enter project details, then export the specification.") }
+    var pages by remember { mutableStateOf("Home\nAbout\nContact") }
+    var features by remember { mutableStateOf("Dashboard\nProfile\nSettings") }
+    var theme by remember { mutableStateOf("Dark") }
+    var logoUri by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Build a detailed app blueprint. APK compilation is a separate build stage.") }
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                logoUri = uri.toString()
+                status = "Logo selected. Its URI will be included in the project blueprint."
+            } catch (_: Exception) {
+                logoUri = uri.toString()
+                status = "Logo selected for this session."
+            }
+        }
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri != null) {
             try {
-                val json = JSONObject().put("appName", name.trim()).put("category", category.trim())
-                    .put("version", version.trim()).put("description", description.trim())
-                    .put("packagePurpose", "User-disclosed app project; no hidden remote access")
-                    .put("createdBy", "SM CONTROLLER").toString(2)
+                val pageArray = org.json.JSONArray()
+                pages.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { pageArray.put(JSONObject().put("name", it).put("enabled", true)) }
+                val featureArray = org.json.JSONArray()
+                features.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { featureArray.put(it) }
+                val json = JSONObject()
+                    .put("schemaVersion", 1)
+                    .put("appName", name.trim())
+                    .put("category", category.trim())
+                    .put("version", version.trim())
+                    .put("description", description.trim())
+                    .put("theme", theme)
+                    .put("logoUri", logoUri)
+                    .put("pages", pageArray)
+                    .put("features", featureArray)
+                    .put("packagePurpose", "User-requested app project; visible features only")
+                    .put("createdBy", "SM CONTROLLER")
+                    .toString(2)
                 context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                status = "Project specification exported successfully. This is not an APK file."
+                status = "App blueprint exported. This JSON is a build specification, not an installable APK."
             } catch (e: Exception) { status = "Export failed: ${e.message ?: "unknown error"}" }
         }
     }
-    DetailScreen("APK PROJECT BUILDER", onBack) {
+    DetailScreen("MAKE APP • PROJECT BUILDER", onBack) {
+        InfoCard("Create your app plan", "Define the app identity, pages and features first. The exported blueprint can be used by a later APK build pipeline.")
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("App name") }, singleLine = true)
-        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category / project type") }, singleLine = true)
+        Text("App category", color = Color.LightGray)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("Business", "Income", "Education", "Tools").forEach { item ->
+                FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) })
+            }
+        }
         OutlinedTextField(version, { version = it }, Modifier.fillMaxWidth(), label = { Text("Version") }, singleLine = true)
-        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description and planned pages/features") }, minLines = 4)
-        Button(onClick = { exportLauncher.launch((name.ifBlank { "SM-App" }).replace(Regex("[^A-Za-z0-9_-]"), "_") + "-project.json") },
-            enabled = name.isNotBlank() && version.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("EXPORT PROJECT SPECIFICATION") }
+        OutlinedTextField(theme, { theme = it }, Modifier.fillMaxWidth(), label = { Text("Theme (e.g. Dark, Light, Pink)") }, singleLine = true)
+        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("App description and purpose") }, minLines = 3)
+        OutlinedTextField(pages, { pages = it }, Modifier.fillMaxWidth(), label = { Text("Pages (one page per line)") }, minLines = 4)
+        OutlinedTextField(features, { features = it }, Modifier.fillMaxWidth(), label = { Text("Features (one feature per line)") }, minLines = 4)
+        OutlinedButton(onClick = { logoPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (logoUri.isBlank()) "SELECT APP LOGO" else "CHANGE APP LOGO")
+        }
+        if (logoUri.isNotBlank()) Text("Logo selected", color = Color(0xFF54D6C8))
+        Button(onClick = {
+            val safeName = name.trim().replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "SM-App" }
+            exportLauncher.launch("$safeName-project.json")
+        }, enabled = name.isNotBlank() && version.isNotBlank() && pages.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Text("EXPORT APP BLUEPRINT")
+        }
         InfoCard("Status", status)
-        Text("Important: this exports your project brief as JSON. Generating a working APK from arbitrary project details needs a separate build service and validated templates; this screen does not claim to compile APKs yet.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
+        Text("Honest build status: this version creates a structured project blueprint with pages, features, theme and logo reference. It does not compile an APK yet. A real APK requires an Android template/build server and a successful build before download.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
     }
 }
 
