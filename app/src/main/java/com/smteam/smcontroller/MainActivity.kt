@@ -141,7 +141,7 @@ private fun BluetoothScreen(onBack: () -> Unit) {
                 }
                 context.startActivity(Intent.createChooser(share, "Send file using Bluetooth or another app"))
                 status = "Choose Bluetooth in the Android share sheet, then select the paired device."
-            } catch (e: Exception) { status = "Could not open file sharing: \${e.message ?: "unknown error"}" }
+            } catch (e: Exception) { status = "Could not open file sharing: ${e.message ?: "unknown error"}" }
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
