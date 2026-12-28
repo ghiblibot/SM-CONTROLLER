@@ -123,7 +123,7 @@ private fun ApkBuilderScreen(onBack: () -> Unit) {
                     .put("createdBy", "SM CONTROLLER")
                     .toString(2)
                 context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                status = "App blueprint exported. This JSON is a build specification, not an installable APK."
+                status = "App project created and saved as a project specification. This is not an installable APK yet; connect the APK build service to compile it."
             } catch (e: Exception) { status = "Export failed: ${e.message ?: "unknown error"}" }
         }
     }
@@ -149,10 +149,10 @@ private fun ApkBuilderScreen(onBack: () -> Unit) {
             val safeName = name.trim().replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "SM-App" }
             exportLauncher.launch("$safeName-project.json")
         }, enabled = name.isNotBlank() && version.isNotBlank() && pages.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            Text("EXPORT APP BLUEPRINT")
+            Text("CREATE APP PROJECT")
         }
         InfoCard("Status", status)
-        Text("Honest build status: this version creates a structured project blueprint with pages, features, theme and logo reference. It does not compile an APK yet. A real APK requires an Android template/build server and a successful build before download.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
+        Text("CREATE APP PROJECT saves your app details as a build-ready specification. To produce a downloadable APK, the app still needs a connected Android build service and a successful compilation.", color = Color(0xFFFFD18A), style = MaterialTheme.typography.bodySmall)
     }
 }
 
